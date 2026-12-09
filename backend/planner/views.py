@@ -39,6 +39,10 @@ def _handle(fn):
             return _error(str(exc), 422)
         except ProviderError as exc:
             log.warning("Provider failure: %s", exc)
+            if exc.status == 429:
+                return _error(
+                    f"{exc.provider} is rate-limiting requests (free tier). Please wait a minute and try again.", 503
+                )
             return _error(f"Upstream service problem ({exc.provider}). Please try again.", 502)
 
     wrapper.__name__ = fn.__name__

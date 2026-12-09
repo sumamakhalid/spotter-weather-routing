@@ -24,5 +24,14 @@ class Views(SimpleTestCase):
             r = self.client.post("/api/heatmap", data=body, content_type="application/json")
         self.assertEqual(r.status_code, 502)
 
+    def test_rate_limit_is_503_with_clear_message(self):
+        start = datetime.now(timezone.utc).isoformat()
+        body = {"points": [[-100, 40]], "start": start, "load_lb": 0}
+        err = ProviderError("Open-Meteo", "HTTP 429", 429)
+        with mock.patch("planner.services.planner.heatmap", side_effect=err):
+            r = self.client.post("/api/heatmap", data=body, content_type="application/json")
+        self.assertEqual(r.status_code, 503)
+        self.assertIn("wait a minute", r.json()["error"])
+
     def test_get_not_allowed_on_plan(self):
         self.assertEqual(self.client.get("/api/plan").status_code, 405)

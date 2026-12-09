@@ -84,7 +84,8 @@ POST /api/heatmap
   - All 49 hours are loaded once, as properties `h0…h48` on each GeoJSON point.
   - Moving the slider only changes the heatmap layer's `heatmap-weight` expression. No data is re-uploaded, so scrubbing and playback stay smooth.
 - A truck marker shows where the selected route's truck would be at the slider's hour.
-- Weather is cached in memory per 0.1° cell (~7 mi) for 30 minutes and fetched 50 locations per request in parallel.
+- **Weather fetching:** forecasts are fetched per 0.25° grid cell (~17 mi), 50 locations per request in parallel, and cached in memory for 30 minutes. Each fetch covers at least 50 hours, so the heatmap reuses the series fetched for the route plan.
+- **Why that grid size:** Open-Meteo's free tier counts each location as a call (600/min, 10,000/day). With this grid, a plan plus its heatmap costs a few hundred calls. Checkpoints closer together than one cell share its forecast, but each is still read at its own ETA.
 
 ## Running locally
 

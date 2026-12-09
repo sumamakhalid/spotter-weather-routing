@@ -32,7 +32,13 @@ HOURLY_VARS = (
     "temperature_2m",
     "weather_code",
 )
-CELL_DEG = 0.1
+# ~17 mi grid. Open-Meteo's free tier counts every location as one call
+# (600/min, 10,000/day), so nearby checkpoints share a cell. Each checkpoint
+# still reads the forecast at its own ETA.
+CELL_DEG = 0.25
+# Fetch at least this many hours from the start, so the 0-48 h heatmap can
+# reuse the series fetched for the route plan instead of calling the API again.
+MIN_WINDOW_HOURS = 50
 CHUNK_SIZE = 50
 MAX_WORKERS = 6
 MAX_FORECAST_DAYS = 15
@@ -192,6 +198,7 @@ def check_window(end: datetime) -> None:
 def get_series(coords: Iterable[Coord], start: datetime, end: datetime) -> Dict[Cell, Series]:
     """Forecast series covering [start, end] for every grid cell touched by ``coords``."""
     check_window(end)
+    fetch_end = max(end, start + timedelta(hours=MIN_WINDOW_HOURS))
     start_ts = _hour_floor(start.timestamp())
     end_ts = _hour_floor(end.timestamp()) + 3600
 
@@ -208,7 +215,7 @@ def get_series(coords: Iterable[Coord], start: datetime, end: datetime) -> Dict[
     if missing:
         # Pad a day each side so cached series can serve nearby requests.
         start_date = (datetime.fromtimestamp(start_ts, timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%d")
-        end_date = (datetime.fromtimestamp(end_ts, timezone.utc) + timedelta(hours=1)).strftime("%Y-%m-%d")
+        end_date = (fetch_end + timedelta(hours=1)).astimezone(timezone.utc).strftime("%Y-%m-%d")
         chunks = [missing[i : i + CHUNK_SIZE] for i in range(0, len(missing), CHUNK_SIZE)]
         workers = max(1, min(MAX_WORKERS, len(chunks)))
         with ThreadPoolExecutor(max_workers=workers) as pool:

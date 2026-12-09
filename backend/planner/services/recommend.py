@@ -100,8 +100,11 @@ def recommend(risks: Sequence[RouteRisk]) -> Recommendation:
     if len(ranked) == 1:
         return Recommendation(best.route_id, [best.route_id], "Only one route was available.", warnings)
 
-    runner = ranked[1]
-    reason = _explain(best, runner)
+    # When the pick is not the fastest route, explain it against the fastest one:
+    # that is the trade-off a driver actually cares about.
+    fastest = min(risks, key=lambda r: r.duration_s)
+    other = fastest if fastest.duration_s < best.duration_s - 60 else ranked[1]
+    reason = _explain(best, other)
     return Recommendation(best.route_id, [r.route_id for r in ranked], reason, warnings)
 
 

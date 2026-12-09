@@ -72,6 +72,15 @@ class Recommendation(unittest.TestCase):
         c = summarize("C", 3000, [(100, LOW)], LOW)
         self.assertEqual(recommend([a, b, c]).route_id, "C")
 
+    def test_reason_compares_against_fastest_route(self):
+        fast = summarize("A", 3600, [(80, LOW), (20, HIGH)], HIGH)
+        mid = summarize("B", 4000, [(70, LOW), (30, HIGH)], HIGH)
+        safe = summarize("C", 5400, [(100, LOW)], LOW)
+        rec = recommend([fast, mid, safe])
+        self.assertEqual(rec.route_id, "C")
+        self.assertIn("Route A", rec.reason)
+        self.assertIn("more driving", rec.reason)
+
     def test_no_travel_ranks_first_and_warns(self):
         a = summarize("A", 3600, [(95, LOW), (5, NO_TRAVEL)], NO_TRAVEL)
         b = summarize("B", 3600, [(50, LOW), (50, SEVERE)], SEVERE)

@@ -122,7 +122,7 @@ def plan_trip(req: TripRequest) -> dict:
 
 # --- Heatmap ------------------------------------------------------------------
 
-MAX_CORRIDOR_POINTS = 260
+MAX_CORRIDOR_POINTS = 150  # keeps a plan + heatmap well under Open-Meteo's 600 calls/min
 HEATMAP_HOURS = 48
 
 
@@ -136,7 +136,7 @@ def corridor_points(routes: List[routing.Route]) -> Tuple[List[Coord], float]:
     spacing = max(8.0, longest / 45)
     while True:
         offset = max(18.0, spacing * 1.2)
-        grid = max(0.12, spacing / 69 * 0.8)
+        grid = max(0.25, spacing / 69 * 0.8)  # never finer than the weather grid
         seen: Dict[tuple, Coord] = {}
         for r in routes:
             n = int(r.cum_mi[-1] // spacing) + 1
