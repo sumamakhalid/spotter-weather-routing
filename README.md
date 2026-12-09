@@ -68,6 +68,12 @@ POST /api/heatmap
 - Miles are compared to 0.1 mi and average risk to 0.01, so rounding noise can't decide the result.
 - The UI explains the choice in one sentence, for example *"Route B has 0 mi of Severe weather vs 42 mi on Route A, for 35 min more driving."* It shows a warning when even the best route has Severe or No Travel conditions.
 
+### Map
+
+- **All three routes** are drawn coloured by risk. The selected route is bold and the others are dashed and faded; clicking a route selects it.
+- **Checkpoints of every route** appear as dots coloured by risk level. Clicking one opens its ETA, wind, rain, snow, risk level and the reason for that level.
+- **Route summary labels** sit on each route, placed where it is farthest from the others: travel time, distance, Severe/High miles, and which route is recommended.
+
 ### Heatmap
 
 - Corridor points run along and to either side of every route, de-duplicated on a grid and capped at 260.

@@ -59,3 +59,30 @@ export function bounds(lines: LngLat[][]): [LngLat, LngLat] {
     }
   return [[minX, minY], [maxX, maxY]];
 }
+
+/**
+ * Where to put a route's label: the point along its middle stretch that is
+ * farthest from the other routes, so labels sit where routes diverge.
+ */
+export function labelPoint(route: RouteOption, all: RouteOption[]): LngLat {
+  const cum = cumulative(route.geometry);
+  const total = cum[cum.length - 1];
+  const others = all
+    .filter((r) => r.id !== route.id)
+    .map((r) => {
+      const step = Math.max(1, Math.floor(r.geometry.length / 300));
+      return r.geometry.filter((_, i) => i % step === 0);
+    });
+  let best = pointAt(route.geometry, cum, total / 2);
+  let bestDist = -1;
+  for (let k = 0; k <= 12; k++) {
+    const p = pointAt(route.geometry, cum, total * (0.2 + (0.6 * k) / 12));
+    let nearest = Infinity;
+    for (const line of others) for (const q of line) nearest = Math.min(nearest, haversineMi(p, q));
+    if (nearest > bestDist) {
+      bestDist = nearest;
+      best = p;
+    }
+  }
+  return best;
+}

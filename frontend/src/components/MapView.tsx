@@ -3,8 +3,8 @@ import maplibregl, { type GeoJSONSource, type Map as MLMap } from "maplibre-gl";
 import type { Feature, FeatureCollection } from "geojson";
 import type { Checkpoint, HeatmapResponse, LngLat, PlanResponse } from "../types";
 import { LEVELS, describeWeather, levelColorExpr } from "../lib/risk";
-import { formatTimeTz } from "../lib/format";
-import { bounds } from "../lib/geo";
+import { formatDuration, formatMiles, formatTimeTz } from "../lib/format";
+import { bounds, labelPoint } from "../lib/geo";
 
 export type Theme = "light" | "dark";
 
@@ -77,95 +77,131 @@ function heatRadius(spacingMi: number, lat: number): maplibregl.ExpressionSpecif
 /** Sources and layers drawn over the basemap. Re-run after every style change. */
 function addOverlay(map: MLMap, theme: Theme) {
   const c = OVERLAY[theme];
-    const firstSymbol = map.getStyle().layers?.find((l) => l.type === "symbol")?.id;
+  const firstSymbol = map.getStyle().layers?.find((l) => l.type === "symbol")?.id;
 
-    map.addSource("heat", { type: "geojson", data: EMPTY });
-    map.addLayer(
-      {
-        id: "heat",
-        type: "heatmap",
-        source: "heat",
-        paint: {
-          "heatmap-weight": heatWeight(0),
-          "heatmap-intensity": 0.8,
-          "heatmap-radius": 12,
-          "heatmap-opacity": 0.85,
-          "heatmap-color": [
-            "interpolate",
-            ["linear"],
-            ["heatmap-density"],
-            0, "rgba(22,163,74,0)",
-            0.05, "rgba(22,163,74,0.12)",
-            0.25, "rgba(22,163,74,0.3)",
-            0.42, "rgba(202,138,4,0.5)",
-            0.6, "rgba(234,88,12,0.6)",
-            0.8, "rgba(220,38,38,0.68)",
-            1, "rgba(126,34,206,0.78)",
-          ],
-        },
-      },
-      firstSymbol,
-    );
-
-    map.addSource("routes", { type: "geojson", data: EMPTY });
-    map.addLayer({
-      id: "routes-alt",
-      type: "line",
-      source: "routes",
-      filter: ["==", ["get", "selected"], false],
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": c.alt, "line-width": 4, "line-opacity": 0.55, "line-dasharray": [2, 1.5] },
-    });
-    map.addLayer({
-      id: "routes-casing",
-      type: "line",
-      source: "routes",
-      filter: ["==", ["get", "selected"], true],
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": c.casing, "line-width": 9, "line-opacity": 0.85 },
-    });
-    map.addLayer({
-      id: "routes-hit",
-      type: "line",
-      source: "routes",
-      paint: { "line-color": "#000", "line-width": 18, "line-opacity": 0 },
-    });
-
-    map.addSource("stretches", { type: "geojson", data: EMPTY });
-    map.addLayer({
-      id: "stretches",
-      type: "line",
-      source: "stretches",
-      layout: { "line-cap": "round", "line-join": "round" },
-      paint: { "line-color": levelColorExpr as maplibregl.ExpressionSpecification, "line-width": 5.5 },
-    });
-
-    map.addSource("route-labels", { type: "geojson", data: EMPTY });
-    map.addLayer({
-      id: "route-labels",
-      type: "symbol",
-      source: "route-labels",
-      layout: {
-        "text-field": ["get", "label"],
-        "text-size": 12,
-        "text-font": ["Noto Sans Bold"],
-        "text-allow-overlap": true,
-      },
-      paint: { "text-color": c.text, "text-halo-color": c.halo, "text-halo-width": 2 },
-    });
-
-    map.addSource("checkpoints", { type: "geojson", data: EMPTY });
-    map.addLayer({
-      id: "checkpoints",
-      type: "circle",
-      source: "checkpoints",
+  map.addSource("heat", { type: "geojson", data: EMPTY });
+  map.addLayer(
+    {
+      id: "heat",
+      type: "heatmap",
+      source: "heat",
       paint: {
-        "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 3.5, 8, 7],
-        "circle-color": levelColorExpr as maplibregl.ExpressionSpecification,
-        "circle-stroke-color": c.stroke,
-        "circle-stroke-width": 1.5,
+        "heatmap-weight": heatWeight(0),
+        "heatmap-intensity": 0.8,
+        "heatmap-radius": 12,
+        "heatmap-opacity": 0.85,
+        "heatmap-color": [
+          "interpolate",
+          ["linear"],
+          ["heatmap-density"],
+          0, "rgba(22,163,74,0)",
+          0.05, "rgba(22,163,74,0.12)",
+          0.25, "rgba(22,163,74,0.3)",
+          0.42, "rgba(202,138,4,0.5)",
+          0.6, "rgba(234,88,12,0.6)",
+          0.8, "rgba(220,38,38,0.68)",
+          1, "rgba(126,34,206,0.78)",
+        ],
       },
-    });
+    },
+    firstSymbol,
+  );
+
+  const level = levelColorExpr as maplibregl.ExpressionSpecification;
+  const isSelected: maplibregl.ExpressionSpecification = ["==", ["get", "selected"], true];
+  const notSelected: maplibregl.ExpressionSpecification = ["==", ["get", "selected"], false];
+
+  // Every route is drawn coloured by risk: other options thin, dashed and faded;
+  // the selected one bold on a casing.
+  map.addSource("routes", { type: "geojson", data: EMPTY });
+  map.addSource("stretches", { type: "geojson", data: EMPTY });
+  map.addLayer({
+    id: "stretches-alt",
+    type: "line",
+    source: "stretches",
+    filter: notSelected,
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": level, "line-width": 3.5, "line-opacity": 0.6, "line-dasharray": [2, 1.4] },
+  });
+  map.addLayer({
+    id: "routes-casing",
+    type: "line",
+    source: "routes",
+    filter: isSelected,
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": c.casing, "line-width": 9, "line-opacity": 0.85 },
+  });
+  map.addLayer({
+    id: "stretches",
+    type: "line",
+    source: "stretches",
+    filter: isSelected,
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": level, "line-width": 5.5 },
+  });
+  map.addLayer({
+    id: "routes-hit",
+    type: "line",
+    source: "routes",
+    paint: { "line-color": "#000", "line-width": 18, "line-opacity": 0 },
+  });
+
+  map.addSource("checkpoints", { type: "geojson", data: EMPTY });
+  map.addLayer({
+    id: "checkpoints-alt",
+    type: "circle",
+    source: "checkpoints",
+    filter: notSelected,
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 2.5, 8, 5],
+      "circle-color": level,
+      "circle-opacity": 0.7,
+      "circle-stroke-color": c.stroke,
+      "circle-stroke-width": 1,
+      "circle-stroke-opacity": 0.7,
+    },
+  });
+  map.addLayer({
+    id: "checkpoints",
+    type: "circle",
+    source: "checkpoints",
+    filter: isSelected,
+    paint: {
+      "circle-radius": ["interpolate", ["linear"], ["zoom"], 3, 3.5, 8, 7],
+      "circle-color": level,
+      "circle-stroke-color": c.stroke,
+      "circle-stroke-width": 1.5,
+    },
+  });
+
+  // Route summary labels: letter, time, distance and risk miles, on the route itself.
+  map.addSource("route-labels", { type: "geojson", data: EMPTY });
+  map.addLayer({
+    id: "route-labels",
+    type: "symbol",
+    source: "route-labels",
+    layout: {
+      "text-field": [
+        "format",
+        ["get", "title"], { "text-font": ["literal", ["Noto Sans Bold"]], "font-scale": 1.05 },
+        "\n", { "text-font": ["literal", ["Noto Sans Regular"]] },
+        ["get", "body"], { "text-font": ["literal", ["Noto Sans Regular"]], "font-scale": 0.9 },
+      ],
+      "text-size": 12,
+      "text-line-height": 1.25,
+      "text-max-width": 24,
+      "text-allow-overlap": true,
+      "text-ignore-placement": true,
+      "symbol-sort-key": ["case", isSelected, 1, 0],
+      "text-anchor": "center",
+    },
+    paint: {
+      "text-color": c.text,
+      "text-halo-color": c.halo,
+      "text-halo-width": 2.5,
+      "text-opacity": ["case", isSelected, 1, 0.85],
+    },
+  });
 }
 
 export default function MapView({ plan, selectedId, onSelect, heat, heatSpacingMi, hour, showHeat, truck, focus, theme }: Props) {
@@ -201,16 +237,20 @@ export default function MapView({ plan, selectedId, onSelect, heat, heatSpacingM
       setReady((n) => n + 1);
     });
     map.on("click", "routes-hit", (e) => {
+      // A click on a checkpoint opens its popup instead of switching routes.
+      if (map.queryRenderedFeatures(e.point, { layers: ["checkpoints", "checkpoints-alt"] }).length) return;
       const id = e.features?.[0]?.properties?.id;
       if (id) selectRef.current(String(id));
     });
-    map.on("click", "checkpoints", (e) => {
-      const props = e.features?.[0]?.properties;
-      if (!props) return;
-      const cp = JSON.parse(props.cp as string) as Checkpoint;
-      openPopup(map, cp, String(props.route));
-    });
-    for (const layer of ["checkpoints", "routes-hit"]) {
+    for (const layer of ["checkpoints", "checkpoints-alt"]) {
+      map.on("click", layer, (e) => {
+        const props = e.features?.[0]?.properties;
+        if (!props) return;
+        const cp = JSON.parse(props.cp as string) as Checkpoint;
+        openPopup(map, cp, String(props.route));
+      });
+    }
+    for (const layer of ["checkpoints", "checkpoints-alt", "routes-hit"]) {
       map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
       map.on("mouseleave", layer, () => (map.getCanvas().style.cursor = ""));
     }
@@ -250,26 +290,43 @@ export default function MapView({ plan, selectedId, onSelect, heat, heatSpacingM
         .sort((a, b) => Number(a.id === selectedId) - Number(b.id === selectedId))
         .map((r) => line(r.geometry, { id: r.id, selected: r.id === selectedId })),
     });
+    const recommended = plan?.recommendation.route_id;
     (map.getSource("route-labels") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: routes.map((r) => {
-        const mid = r.geometry[Math.floor(r.geometry.length * (0.35 + 0.15 * r.rank)) % r.geometry.length];
-        return { type: "Feature", properties: { label: r.id }, geometry: { type: "Point", coordinates: mid } };
+        const m = r.risk.miles_by_level;
+        const risk =
+          m["No Travel"] > 0
+            ? `${Math.round(m["No Travel"])} mi No Travel`
+            : `${Math.round(m.Severe)} mi Severe · ${Math.round(m.High)} mi High`;
+        return {
+          type: "Feature",
+          properties: {
+            selected: r.id === selectedId,
+            title: `Route ${r.id}${r.id === recommended ? " ★ Recommended" : ""}`,
+            body: `${formatDuration(r.duration_s)} · ${formatMiles(r.distance_mi)}\n${risk}`,
+          },
+          geometry: { type: "Point", coordinates: labelPoint(r, routes) },
+        };
       }),
     });
     (map.getSource("stretches") as GeoJSONSource).setData({
       type: "FeatureCollection",
-      features: (selected?.checkpoints ?? [])
-        .filter((cp) => cp.geometry.length > 1)
-        .map((cp) => line(cp.geometry, { level: cp.risk.level })),
+      features: routes.flatMap((r) =>
+        r.checkpoints
+          .filter((cp) => cp.geometry.length > 1)
+          .map((cp) => line(cp.geometry, { level: cp.risk.level, selected: r.id === selectedId })),
+      ),
     });
     (map.getSource("checkpoints") as GeoJSONSource).setData({
       type: "FeatureCollection",
-      features: (selected?.checkpoints ?? []).map((cp) => ({
-        type: "Feature",
-        properties: { level: cp.risk.level, route: selected!.id, cp: JSON.stringify(cp) },
-        geometry: { type: "Point", coordinates: [cp.lng, cp.lat] },
-      })),
+      features: routes.flatMap((r) =>
+        r.checkpoints.map((cp) => ({
+          type: "Feature" as const,
+          properties: { level: cp.risk.level, route: r.id, selected: r.id === selectedId, cp: JSON.stringify(cp) },
+          geometry: { type: "Point" as const, coordinates: [cp.lng, cp.lat] },
+        })),
+      ),
     });
     popupRef.current?.remove();
   }, [ready, plan, selectedId, selected]);
