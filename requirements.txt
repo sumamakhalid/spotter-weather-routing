@@ -1,0 +1,5 @@
+# Python dependencies for the Vercel serverless function (api/index.py).
+# Keep in sync with backend/requirements.txt (minus gunicorn, which Vercel doesn't need).
+Django>=4.2,<6
+django-cors-headers>=4.3
+python-dotenv>=1.0

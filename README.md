@@ -107,12 +107,14 @@ In development, Vite proxies `/api` to Django, so CORS isn't involved.
 
 ## Deployment
 
-- **Backend on Render:** `render.yaml` is a ready-made blueprint (gunicorn, `rootDir: backend`). Set `CORS_ALLOWED_ORIGINS` to the frontend URL.
-- **Frontend on Cloudflare Pages:**
-  - Root directory: `frontend`
-  - Build command: `npm run build`
-  - Output directory: `dist`
-  - Environment variable: `VITE_API_URL=https://<your-render-app>.onrender.com`
+The app is deployed on **Vercel as one project**: the React build is served as static files, and Django runs as a Python serverless function. The frontend and API share one origin, so no CORS setup is needed.
+
+- `vercel.json` builds `frontend/` and rewrites `/api/*` to `api/index.py`, which loads the Django WSGI app from `backend/`.
+- `requirements.txt` at the repo root holds the function's Python dependencies.
+- **Vercel settings:** import the repo with the root directory left as the repo root, and set one environment variable, `DJANGO_SECRET_KEY`.
+- **Caching on Vercel:** the weather cache is per serverless instance, so it helps repeated requests to a warm instance and resets on a cold start.
+
+`render.yaml` is kept as an alternative for a long-running server (gunicorn on Render).
 
 ## Environment variables
 
@@ -122,7 +124,7 @@ In development, Vite proxies `/api` to Django, so CORS isn't involved.
 | `TRUCK_MAX_MPH` | backend | Truck speed cap for ETAs (default 65) |
 | `WEATHER_CACHE_SECONDS` | backend | Forecast cache lifetime (default 1800) |
 | `DJANGO_SECRET_KEY`, `DJANGO_DEBUG`, `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` | backend | Standard deployment settings |
-| `VITE_API_URL` | frontend | Backend URL for production builds |
+| `VITE_API_URL` | frontend | Backend URL, only if the API is hosted separately (empty on Vercel) |
 | `VITE_MAP_STYLE` | frontend | Alternative MapLibre style URL |
 
 ## Limitations and next steps
