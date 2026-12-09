@@ -24,7 +24,7 @@ export default function PlaceInput({ label, value, onChange, placeholder }: Prop
   }, [value]);
 
   useEffect(() => {
-    if (!typed.current || text.trim().length < 3 || text === value?.label) {
+    if (!typed.current || text.trim().length < 2 || text === value?.label) {
       setResults([]);
       return;
     }
@@ -39,7 +39,7 @@ export default function PlaceInput({ label, value, onChange, placeholder }: Prop
         })
         .catch(() => {})
         .finally(() => setLoading(false));
-    }, 300);
+    }, 150);
     return () => {
       clearTimeout(t);
       ctrl.abort();

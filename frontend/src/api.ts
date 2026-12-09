@@ -19,10 +19,57 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T;
 }
 
-export function searchPlaces(q: string, signal?: AbortSignal): Promise<Place[]> {
-  return request<{ results: Place[] }>(`/api/geocode?q=${encodeURIComponent(q)}`, { signal }).then(
-    (r) => r.results,
-  );
+// Place search goes straight from the browser to Open-Meteo's geocoder: it is
+// built for city names, answers in ~100 ms and skips a hop through our server.
+// Our own /api/geocode (Photon, full addresses) is the fallback.
+const GEOCODER = "https://geocoding-api.open-meteo.com/v1/search";
+const placeCache = new Map<string, Place[]>();
+
+interface OpenMeteoPlace {
+  name: string;
+  latitude: number;
+  longitude: number;
+  admin1?: string;
+  country?: string;
+  country_code?: string;
+}
+
+async function openMeteoSearch(q: string, signal?: AbortSignal): Promise<Place[]> {
+  // The geocoder matches names only, so "Kansas City, Missouri" is searched as
+  // "Kansas City" and the part after the comma narrows the results.
+  const [name, ...rest] = q.split(",").map((s) => s.trim());
+  const hint = rest.join(" ").toLowerCase();
+  const url = `${GEOCODER}?name=${encodeURIComponent(name)}&count=10&language=en&format=json`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`geocoder ${res.status}`);
+  const data: { results?: OpenMeteoPlace[] } = await res.json();
+  const places = (data.results ?? []).map((r) => ({
+    label: [r.name, r.admin1, r.country].filter(Boolean).join(", "),
+    lng: r.longitude,
+    lat: r.latitude,
+  }));
+  const narrowed = hint ? places.filter((p) => p.label.toLowerCase().includes(hint)) : places;
+  return (narrowed.length ? narrowed : places).slice(0, 6);
+}
+
+export async function searchPlaces(q: string, signal?: AbortSignal): Promise<Place[]> {
+  const key = q.trim().toLowerCase();
+  const cached = placeCache.get(key);
+  if (cached) return cached;
+  let results: Place[] = [];
+  try {
+    results = await openMeteoSearch(q, signal);
+  } catch (e) {
+    if (signal?.aborted) throw e;
+  }
+  if (!results.length) {
+    // Addresses and places the city geocoder doesn't know.
+    results = await request<{ results: Place[] }>(`/api/geocode?q=${encodeURIComponent(q)}`, { signal }).then(
+      (r) => r.results,
+    );
+  }
+  placeCache.set(key, results);
+  return results;
 }
 
 export interface PlanInput {

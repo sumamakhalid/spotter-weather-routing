@@ -9,7 +9,7 @@ A React + Django app that helps a truck driver choose the safest of three routes
 - **Third-party services (no keys needed by default):**
   - Routing: [OSRM](https://project-osrm.org/), or Mapbox Directions if `MAPBOX_TOKEN` is set
   - Weather: [Open-Meteo](https://open-meteo.com/) hourly forecast
-  - Geocoding: [Photon](https://photon.komoot.io/) (OpenStreetMap), or Mapbox if a token is set
+  - Place search: the [Open-Meteo geocoder](https://open-meteo.com/en/docs/geocoding-api), called directly from the browser (fast, city names), with results cached. It falls back to the backend's `/api/geocode` ([Photon](https://photon.komoot.io/), or Mapbox if a token is set) for addresses the geocoder doesn't know
   - Map tiles: [OpenFreeMap](https://openfreemap.org/)
 
 ## How it works
