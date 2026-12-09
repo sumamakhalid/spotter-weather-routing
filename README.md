@@ -1,5 +1,7 @@
 # Weather-Aware Truck Routing
 
+**Live app:** https://spotter-weather-routing-alpha.vercel.app
+
 A React + Django app that helps a truck driver choose the safest of three routes. It weighs forecast weather at each checkpoint, the load weight, and travel time.
 
 - **Backend:** Django (stateless JSON API, no database). The core logic is plain Python in `backend/planner/services/` and has unit tests.
